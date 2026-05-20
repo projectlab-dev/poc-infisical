@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:22-alpine AS deps
+
+WORKDIR /app
+
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --ignore-scripts
+
+FROM deps AS build
+
+COPY tsconfig.json ./
+COPY src ./src
+RUN npm run build
+
+FROM node:22-alpine AS prod-deps
+
+WORKDIR /app
+
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm cache clean --force
+
+FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runtime
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+LABEL org.opencontainers.image.title="app-test" \
+      org.opencontainers.image.description="App Test to validate Infisical integration." \
+      org.opencontainers.image.vendor="ProjectLab" \
+      org.opencontainers.image.source="https://example.invalid/projectlab/app-test"
+
+COPY --from=prod-deps --chown=nonroot:nonroot /app/node_modules ./node_modules
+COPY --from=build --chown=nonroot:nonroot /app/dist ./dist
+COPY --chown=nonroot:nonroot package.json ./
+
+USER nonroot:nonroot
+
+EXPOSE 3443
+
+CMD ["dist/server.js"]

@@ -1,0 +1,14 @@
+node_modules
+dist
+npm-debug.log
+.npmrc.local
+.env
+.env.*
+coverage
+.git
+.gitignore
+Dockerfile
+dockerfile
+*.pem
+*.key
+*.crt

@@ -1,0 +1,97 @@
+services:
+  secrets-service:
+    image: infisical/infisical:latest
+    networks:
+      - secrets-network
+    ports:
+      - "8080:8080"
+    secrets:
+      - ENCRYPTION_KEY
+      - AUTH_SECRET
+      - POSTGRES_DB
+      - POSTGRES_USERNAME
+      - POSTGRES_PASSWORD
+      - REDIS_PASSWORD
+    entrypoint: >
+      sh -c "
+        export ENCRYPTION_KEY=$$(cat /run/secrets/ENCRYPTION_KEY)
+        export ROOT_ENCRYPTION_KEY=$$(cat /run/secrets/ENCRYPTION_KEY)
+        export DB_CONNECTION_URI=postgresql://$$(cat /run/secrets/POSTGRES_USERNAME):$$(cat /run/secrets/POSTGRES_PASSWORD)@secrets-database:5432/$$(cat /run/secrets/POSTGRES_DB)
+        export REDIS_URL=redis://:$$(cat /run/secrets/REDIS_PASSWORD)@secrets-cache:6379
+        export AUTH_SECRET=$$(cat /run/secrets/AUTH_SECRET)
+        export SITE_URL=http://localhost:8080
+        export NODE_ENV=production
+        npm run start
+      "
+
+  # Banco de dados PostgreSQL
+  secrets-database:
+    image: postgres:18-alpine
+    networks:
+      - secrets-network
+    secrets:
+      - POSTGRES_DB
+      - POSTGRES_USERNAME
+      - POSTGRES_PASSWORD
+    environment:
+      - POSTGRES_DB_FILE=/run/secrets/POSTGRES_DB
+      - POSTGRES_USER_FILE=/run/secrets/POSTGRES_USERNAME
+      - POSTGRES_PASSWORD_FILE=/run/secrets/POSTGRES_PASSWORD
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$(cat /run/secrets/POSTGRES_USERNAME) -d $$(cat /run/secrets/POSTGRES_DB)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  secrets-cache:
+    image: redis:8-alpine
+    networks:
+      - secrets-network
+    secrets:
+      - REDIS_PASSWORD
+    entrypoint: >
+      sh -c "redis-server --requirepass $$(cat /run/secrets/REDIS_PASSWORD) --appendonly yes"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$(cat /run/secrets/REDIS_PASSWORD) ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
+networks:
+  secrets-network:
+    driver: bridge 
+    name: secrets-network
+
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      device: ./data/postgres
+      o: bind
+  redis_data:
+    driver: local
+    driver_opts:
+      type: none
+      device: ./data/redis
+      o: bind
+
+secrets:
+  ENCRYPTION_KEY:
+    file: ./secrets/ENCRYPTION_KEY.txt
+  AUTH_SECRET:
+    file: ./secrets/AUTH_SECRET.txt
+  POSTGRES_DB:
+    file: ./secrets/POSTGRES_DB.txt
+  POSTGRES_USERNAME:
+    file: ./secrets/POSTGRES_USERNAME.txt
+  POSTGRES_PASSWORD:
+    file: ./secrets/POSTGRES_PASSWORD.txt
+  REDIS_PASSWORD:
+    file: ./secrets/REDIS_PASSWORD.txt

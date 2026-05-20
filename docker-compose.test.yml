@@ -1,0 +1,30 @@
+services:
+  secret-app-test:
+    build:
+      context: ./app-test
+      dockerfile: dockerfile
+    environment:
+      - NODE_ENV=production
+      - INFISICAL_API_URL=http://secrets-service:8080/api
+      - INFISICAL_CLIENT_ID_FILE=/run/secrets/INFISICAL_CLIENT_ID
+      - INFISICAL_CLIENT_SECRET_FILE=/run/secrets/INFISICAL_CLIENT_SECRET
+      - INFISICAL_PROJECT_ID_FILE=/run/secrets/INFISICAL_PROJECT_ID
+    secrets:
+      - INFISICAL_CLIENT_ID
+      - INFISICAL_CLIENT_SECRET
+      - INFISICAL_PROJECT_ID
+    networks:
+      - secrets-network
+
+networks:
+  secrets-network:
+    external: true
+    name: secrets-network
+
+secrets:
+  INFISICAL_CLIENT_ID:
+    file: ./secrets/CLIENT_ID.txt
+  INFISICAL_CLIENT_SECRET:
+    file: ./secrets/CLIENT_SECRET.txt
+  INFISICAL_PROJECT_ID:
+    file: ./secrets/PROJECT_ID.txt   
